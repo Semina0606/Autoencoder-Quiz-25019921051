@@ -1,0 +1,4 @@
+﻿Model,Loss_Function,Accuracy,Precision,Recall,F1_Score,Test_MSE,Test_MAE,Val_MSE,Threshold,Training_Time_Sec
+Model A (MSE),MSE,0.9622,0.8982,1.0,0.9464,3.211571,1.055942,0.431962,1.079397,2.344
+Model B (MAE),MAE,0.9667,0.9141,0.9933,0.9521,3.352396,0.887431,0.500953,1.300733,2.272
+Model C (Huber),Huber(delta=1.0),0.9622,0.8982,1.0,0.9464,3.644567,1.070465,0.44221,1.082693,2.305

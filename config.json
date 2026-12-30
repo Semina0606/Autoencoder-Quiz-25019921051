@@ -1,0 +1,35 @@
+{
+  "best_model_name": "Model A (MSE)",
+  "loss_function": "MSE",
+  "feature_columns": [
+    "Temperature",
+    "Vibration",
+    "Pressure",
+    "Motor_RPM",
+    "Current",
+    "Working_Hours"
+  ],
+  "excluded_columns": [
+    "Record_ID",
+    "Machine_ID",
+    "Is_Anomaly",
+    "Maintenance_Note",
+    "Archived_Task"
+  ],
+  "threshold": 1.079397,
+  "threshold_method": "validation_mse_percentile",
+  "threshold_percentile": 95,
+  "val_mse": 0.431962,
+  "test_mse": 3.211571,
+  "test_mae": 1.055942,
+  "accuracy": 0.9622,
+  "precision": 0.8982,
+  "recall": 1.0,
+  "f1_score": 0.9464,
+  "learning_rate": 0.001,
+  "epochs": 20,
+  "batch_size": 32,
+  "seed": 42,
+  "model_path": "anomaly_model.keras",
+  "scaler_path": "scaler.pkl"
+}
