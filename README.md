@@ -68,3 +68,44 @@ py -3.12 predict.py
 | **Model C (Huber)** | Huber(δ=1.0) | 0.9622 | 0.8982 | **1.0000** | 0.9464 | 3.644567 | 1.070465 | 0.442210 | 1.082693 | 2.305 |
 
 En düşük `Val_MSE` (`0.431962`) değerine sahip **Model A (MSE)** seçilerek `anomaly_model.keras` olarak kaydedilmiş ve yeniden yükleme sonrası tahminlerin `np.allclose` ile birebir eşleştiği (`max abs diff = 0.0000000000`) doğrulanmıştır.
+
+## Değerlendirme Soruları ve Deney Sonuçlarına Dayalı Cevaplar
+
+### 1. Autoencoder mimarisinde Bottleneck katmanının görevi nedir?
+`6 → 64 → 32 → 16 → Bottleneck(3) → 16 → 32 → 64 → 6` mimarisindeki `Bottleneck Dense(3, relu)` katmanı, 6 boyutlu giriş sensör verisini **3 boyutlu gizli (latent) temsile** sıkıştırır. Bu bilgi darboğazı sayesinde ağ, girişleri birebir kopyalamak yerine **normal çalışma rejiminin temel örüntülerini ve sensörler arası korelasyonları** öğrenmeye zorlanır. Anomali içeren kayıtlar bu sıkıştırılmış normal uzayda doğru yeniden oluşturulamadığından yeniden oluşturma hatası (`MSE`) yükselir ve anomali tespit edilir.
+
+### 2. MSE, MAE ve Huber Loss arasındaki fark nedir?
+- **MSE (Mean Squared Error):** Hataların karesini alır. Büyük sapmaları karesel olarak cezalandırdığı için aykırı değerlere (outlier) karşı en hassas fonksiyondur; türevi her noktada pürüzsüzdür.
+- **MAE (Mean Absolute Error):** Hataların mutlak değerini alır. Aykırı değerlere karşı MSE'ye göre daha dayanıklıdır (robust) ve hataları doğrusal cezalandırır; ancak sıfır noktasında türevi süreksizdir.
+- **Huber Loss (`delta=1.0`):** Küçük hatalarda (`|error| ≤ delta`) **MSE** gibi karesel, büyük hatalarda (`|error| > delta`) **MAE** gibi doğrusal davranır. Böylece hem optimum civarında pürüzsüz yakınsama hem de aykırı değerlere karşı dayanıklılık sağlar.
+
+### 3. Hangi kayıp fonksiyonu sizin deneyinizde daha başarılı olmuştur?
+- **Model seçimi kriteri olan doğrulama hatasına (`Val_MSE`) göre:** **Model A (MSE)** en düşük `Val_MSE = 0.431962` ve en düşük `Test_MSE = 3.211571` değerleriyle en başarılı model olmuştur; ayrıca tüm 150 anomaliyi yakalayarak **`Recall = 1.0000`** elde etmiş (`Accuracy = 0.9622`, `F1 = 0.9464`) ve `anomaly_model.keras` olarak kaydedilmiştir.
+- **Test sınıflandırma metrikleri ve `Test_MAE` açısından:** **Model B (MAE)** en yüksek `Accuracy (0.9667)`, `Precision (0.9141)`, `F1-Score (0.9521)` ve en düşük `Test_MAE (0.887431)` değerlerine ulaşmıştır (149/150 anomali yakalanmış, 14 yanlış alarm oluşmuştur).
+- **Model C (Huber)** ise `Accuracy = 0.9622`, `Precision = 0.8982`, `Recall = 1.0000`, `F1 = 0.9464` ve `Val_MSE = 0.442210` ile MSE'ye çok yakın sonuç üretmiştir.
+
+### 4. Üç modelin toplam iterasyon sayısı kaçtır?
+Eğitim kümesinde **1.050** normal kayıt bulunmaktadır ve `batch_size = 32` kullanılmıştır:
+- Bir epoch içindeki batch (iterasyon) sayısı: `ceil(1050 / 32) = 33` iterasyon (`32 × 32 = 1024`, kalan `26` kayıt için `+1` iterasyon).
+- Bir model (`20` epoch) için: `20 × 33 = 660` iterasyon.
+- **Üç modelin toplam iterasyon sayısı:** `3 × 660 = 1.980` iterasyon (toplam `60` epoch).
+
+### 5. Veri setindeki hangi sütunlar model dışında bırakılmıştır? Neden?
+Dışarıda bırakılan **5 sütun:** `Record_ID`, `Machine_ID`, `Is_Anomaly`, `Maintenance_Note`, `Archived_Task`.
+- **`Is_Anomaly`:** Hedef etikettir; model denetimsiz (unsupervised) olarak yalnızca normal verilerden öğrenir. Girdi olarak kullanılması **veri sızıntısına (data leakage)** neden olur.
+- **`Record_ID` ve `Machine_ID`:** Kimlik/indeks sütunlarıdır; fiziksel sensör bilgisi taşımaz ve modelin ezber yapmasına (overfitting) yol açar.
+- **`Maintenance_Note` ve `Archived_Task`:** Serbest metin / kategorik bakım kayıtlarıdır; sayısal Dense Autoencoder girdisi için uygun değildir. `predict.py` Senaryo 8'de birebir aynı sensör değerlerine ama farklı `Maintenance_Note` ve `Archived_Task` kayıtlarına sahip iki makinenin **aynı sonucu** (`NORMAL`, `MSE = 0.02447045`) verdiği doğrulanmıştır.
+
+### 6. Fabrika arşivindeki teknik gereksinimlerden hangileri mevcut projeye uygun değildir?
+Mevcut sistem yalnızca **6 anlık sayısal sensör verisiyle** çalışan satır bazlı (tabular) denetimsiz bir Autoencoder olduğu için arşivdeki şu gereksinim/beklentiler bu projeye doğrudan uygun değildir:
+- **Bakım notu ve arşiv metinlerinin (`Maintenance_Note`, `Archived_Task`) doğrudan modele dahil edilmesi:** Doğal dil işleme (NLP) veya ayrı bir metin/sınıflandırma modeli gerektirir.
+- **Arıza türünü doğrudan sınıflandırma (ör. `A-101` titreşim vs. `A-107` aşırı ısınma vs. `A-104` basınç kaybı):** Autoencoder yalnızca *Normal / Anomali* ayrımı yapar; arıza sınıfı belirlemek için etiketli çok sınıflı (multi-class) bir model veya kök neden analiz katmanı gerekir.
+- **Zaman serisi trend takibi ve ardışık geçmiş analizi:** Mevcut Dense katmanlar zamansal bağımlılık tutmaz; bunun için LSTM/1D-CNN tabanlı zaman serisi modelleri gerekir.
+- **Fiziksel saha/bakım işlemleri** (sensör kalibrasyonu, yağlama, kayış/kaplin ayarı, fan temizliği gibi `A-101` – `A-108` kapsamındaki eylemler): Bunlar yazılım tahmininden sonra insan/CMMS tarafından yürütülen operasyonel adımlardır.
+
+### 7. Anomali eşik değeri yükseltildiğinde sistemin davranışı nasıl değişir?
+Karar kuralı `MSE > threshold → ANOMALİ` şeklindedir. Eşik değeri yükseltildiğinde sistem **daha seçici/tutucu** davranır:
+- **Yanlış pozitif (False Positive / yanlış alarm) sayısı azalır**, buna bağlı olarak **Precision (Kesinlik) artar**.
+- **Yanlış negatif (False Negative / kaçırılan anomali) sayısı artar**, buna bağlı olarak **Recall (Duyarlılık) düşer**.
+- Deneyimizde `Model A (MSE)` için eşik %95 yüzdelikte (`1.079397`) iken 17 yanlış alarm ve 0 kaçırılan anomali (`Recall = 1.0000`) elde edilmiştir. Eşik daha da yükseltilirse yanlış alarmlar azalır ancak gerçek arızaları kaçırma riski artar.
+
